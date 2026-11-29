@@ -3835,14 +3835,36 @@ $('#footNote').innerHTML =
    · 2026-11-27：总部BI已恢复更新（数据已到 11-26），山哥要求取消该弹窗
      → 把常量置空即可，弹窗彻底不出现（DOM 也会被移除）。
      → 若 BI 再次停更需要提醒，把下面这行填回 '因总部BI未更新' 即可恢复。 */
-const BI_LAG_REASON = '';
+const BI_LAG_REASON = '因总部BI未更新';
+/* 数据滞后判定（2026-11-29 山哥要求：「以后只要今天没有更新昨天的数据，就出那个未更新的弹窗」）
+   规则：看板数据最新日 < 昨天  →  判定为滞后 → 弹窗提醒
+   · 最新日 == 昨天（数据已跟上）→ 不弹，DOM 直接移除，不留痕迹
+   · 落后 N 天 → 文案里写明落后几天、昨天是哪天
+   全部按**本地日期**计算（不用 UTC，避免跨时区差一天）。 */
+function biLagInfo() {
+  const last = (DATA.dates || []).slice().sort().pop() || null;
+  const now = new Date();
+  const y = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);   // 昨天
+  const yStr = y.getFullYear() + '-' + String(y.getMonth() + 1).padStart(2, '0') + '-' + String(y.getDate()).padStart(2, '0');
+  if (!last) return { last: null, yStr: yStr, lag: 99 };
+  const lag = Math.round((new Date(yStr + 'T00:00:00') - new Date(last + 'T00:00:00')) / 86400000);
+  return { last: last, yStr: yStr, lag: lag };
+}
 function initBiLagNotice() {
   const box = $('#biModal');
   if (!box) return;
-  if (!BI_LAG_REASON) { if (box.parentNode) box.parentNode.removeChild(box); return; }
-  const last = (DATA.dates || []).slice().sort().pop() || '—';
+  const info = biLagInfo();
+  // 数据已跟上昨天（或常量被清空）→ 不弹，并移除 DOM
+  if (!BI_LAG_REASON || !(info.lag >= 1)) {
+    if (box.parentNode) box.parentNode.removeChild(box);
+    return;
+  }
+  const last = info.last;
   const key = 'biLagNotice_' + last;
-  $('#biBody').innerHTML = BI_LAG_REASON + '，当前数据截止 <span class="biDate">' + last + '</span>。';
+  const lagTxt = info.lag === 1
+    ? '（昨天为 ' + info.yStr + '，已落后 1 天）'
+    : '（昨天为 ' + info.yStr + '，已落后 ' + info.lag + ' 天）';
+  $('#biBody').innerHTML = BI_LAG_REASON + '，当前数据截止 <span class="biDate">' + last + '</span>' + lagTxt + '。';
   $('#biTip').textContent = '总部BI恢复更新后，本看板数据将同步跟进；在此之前的到店率、到店交付率等指标均以该截止日为准。';
   const close = () => { box.classList.remove('on'); try { localStorage.setItem(key, '1'); } catch (e) {} };
   $('#biOk').onclick = close;
