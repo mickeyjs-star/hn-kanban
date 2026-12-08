@@ -373,6 +373,9 @@ tr.mc-sel{box-shadow:inset 4px 0 0 var(--pri)}
 #tbDeli th, #tbDeli td{padding:7px 6px}
 #tbDeli th:first-child{width:13%}
 #tbDeli thead th.d-attr{width:8%}
+/* 2026-12-02：华南到店交付综合排名列（门店属性后，rowspan=2 独立列，复用 d-rank 粉底风格） */
+#tbDeli thead th.d-rc{width:9.5%;white-space:nowrap}
+#tbDeli td.d-rc{font-weight:600}
 #tbDeli thead th{background:#fafbfc;color:var(--t2);font-weight:600;cursor:pointer;user-select:none;border-bottom:2px solid var(--line);white-space:normal;line-height:1.3;text-align:center}
 #tbDeli thead th:first-child{text-align:left}
 #tbDeli tbody td, #tbDeli tfoot td{text-align:center;white-space:nowrap}
@@ -2575,12 +2578,38 @@ function renderDeli() {
   }
   rankAmong(base, 'rateVisit', 'rkV');
   rankAmong(base, 'rateDeli', 'rkD');
+  // 2026-12-02（用户需求）：华南到店交付综合排名（门店属性列后新增列）
+  //   综合分 = 到店率名次 + 交付率名次（各占 50% 权重 → 名次等权相加，用户确认「名次相加」）
+  //   · 缺交付率排名的店（当月无交付）：交付率名次按末位计（rkDN，用户确认）
+  //   · 综合分相同 → 并列同名次（1,2,2,4…，用户确认）
+  //   · 缺到店率排名的店（当月潜客=0）：不参与综合排名，显示 —
+  //   · 基准同 rkV/rkD：全华南固定，不随筛选变化
+  {
+    const nD = base.filter(r => r.rateDeli != null).length;      // 交付率排名末位名次
+    for (const r of base) {
+      const dEff = (r.rkD != null) ? r.rkD : nD;
+      r.rkC = (r.rkV != null && dEff != null) ? (r.rkV + dEff) : null;
+    }
+    const cand = base.filter(r => r.rkC != null)
+      .sort((a, b) => a.rkC - b.rkC || a.rkV - b.rkV);           // 同分并列时内部顺序：到店率名次小者在前
+    let _pc = null, _pr = 0;
+    cand.forEach((r, i) => {
+      if (_pc === null || r.rkC !== _pc) { r.rkCR = i + 1; _pc = r.rkC; _pr = i + 1; }
+      else r.rkCR = _pr;
+    });
+    const nC = cand.length;
+    cand.forEach(r => { r.rkCRN = nC; });
+    for (const r of base) {
+      if (r.rkCR === undefined) { r.rkCR = null; r.rkCRN = 0; }   // 缺到店率排名 → 不参与
+    }
+  }
   const rankMap = new Map();
-  for (const r of base) rankMap.set(r.si, { v: r.rkV, vN: r.rkVN, d: r.rkD, dN: r.rkDN });
+  for (const r of base) rankMap.set(r.si, { v: r.rkV, vN: r.rkVN, d: r.rkD, dN: r.rkDN, c: r.rkCR, cN: r.rkCRN });
   for (const r of rows) {
     const m = rankMap.get(r.si);
     r.rkV = m ? m.v : null; r.rkVN = m ? m.vN : 0;
     r.rkD = m ? m.d : null; r.rkDN = m ? m.dN : 0;
+    r.rkCR = m ? m.c : null; r.rkCRN = m ? m.cN : 0;
   }
   const nRankV = base.filter(r => r.rateVisit != null).length;
   const nRankD = base.filter(r => r.rateDeli != null).length;
@@ -2603,7 +2632,7 @@ function renderDeli() {
     if (dlKey === 'rm') return (a.rm || '').localeCompare(b.rm || '', 'zh') * dlDir;
     // 2026-10-26：门店属性列排序（文本列，按属性名 localeCompare）
     if (dlKey === 'attr') return (a.attr || '').localeCompare(b.attr || '', 'zh') * dlDir;
-    if (dlKey === 'rkV' || dlKey === 'rkD') {                 // 排名升序=好的在前
+    if (dlKey === 'rkV' || dlKey === 'rkD' || dlKey === 'rkCR') {                 // 排名升序=好的在前
       const x = a[dlKey] == null ? 1e9 : a[dlKey], y = b[dlKey] == null ? 1e9 : b[dlKey];
       return (x - y) * dlDir;
     }
@@ -2640,6 +2669,7 @@ function renderDeli() {
     // 2026-10-26 用户要求：门店右侧加「门店属性」列（卫星店/零跑中心等）。
     //   与门店列一样 rowspan=2 单列，不破坏下面的分组 colspan 结构；支持点击排序。
     '<th class="d-attr" data-k="attr" rowspan="2">门店属性<span class="ar" data-ar="attr"></span></th>' +
+    '<th class="d-rank d-rc" data-k="rkCR" rowspan="2" title="华南到店交付综合排名：到店率名次 + 交付率名次（各占50%权重）相加后综合排序，分小者靠前；当月无交付的店交付率按末位计；综合分相同并列同名次。全华南固定基准，不随筛选变化">华南到店交付综合排名<span class="ar" data-ar="rkCR"></span></th>' +
     '<th class="grp d-mgr" colspan="1">零售经理</th>' +
     '<th class="grp d-lead" colspan="3">潜客到店</th>' +
     '<th class="grp d-rank" colspan="1">排名（华南）</th>' +
@@ -2673,6 +2703,7 @@ function renderDeli() {
         '<td title="' + r.code + ' · ' + r.city + ' · ' + r.attr + ' · 零售经理 ' + r.rm +
                    ' · 新媒体 ' + (r.mm || '—') + ' · 市场 ' + (r.am || '—') + '">' + r.name + '</td>' +
         '<td class="d-attr">' + (r.attr || '—') + '</td>' +
+        '<td class="d-rank d-rc">' + RK(r.rkCR, r.rkCRN) + '</td>' +
         '<td class="d-mgr dl-muted">' + (r.rm || '—') + '</td>' +
         '<td class="d-lead">' + fmt(r.newLead) + '</td>' +
         '<td class="d-lead">' + fmt(r.visit) + '</td>' +
@@ -2707,6 +2738,7 @@ function renderDeli() {
   }
   h += '<tfoot><tr class="dl-total"><td>华南大区合计 / 整体</td>' +
     '<td class="d-attr dl-muted">—</td>' +
+    '<td class="d-rank dl-muted">—</td>' +
     '<td class="d-mgr dl-muted">—</td>' +
     '<td class="d-lead">' + fmt(sL) + '</td>' +
     '<td class="d-lead">' + fmt(sV) + '</td>' +
@@ -2746,7 +2778,7 @@ function renderDeli() {
         // 升序（1）的列：文本/绝对值类（小的在前）与排名类（名次小的在前）；
         // 降序（-1）的列：率类（大的在前，即表现好）。
         const asc = k === 'name' || k === 'rm' || k === 'attr' || k === 'newLead' || k === 'visit'
-          || k === 'deli' || k === 'rkV' || k === 'rkD' || k.indexOf('ty') === 0;
+          || k === 'deli' || k === 'rkV' || k === 'rkD' || k === 'rkCR' || k.indexOf('ty') === 0;
         dlDir = asc ? 1 : -1;
       }
       // 到店类型 4 列（ty0~ty3）：绝对值列，与「到店数」一致 -> 首次点击升序（小的在前），
