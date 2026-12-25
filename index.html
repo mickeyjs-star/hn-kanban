@@ -405,7 +405,7 @@ tr.mc-sel{box-shadow:inset 4px 0 0 var(--pri)}
 #tbDeli td.d-score, #tbDeli th.d-score{background:#f0faf3}
 #tbDeli thead th.d-lead{background:#d9e7fb}
 #tbDeli thead th.d-deli{background:#ffe7d6}
-/* 1104 恢复：偏科指数 K 列（紫底）。K<0.93 标蓝（低K：到店多录/交付转化差）；K>4.27 标红（高K：到店少录/潜客到店率异常低）。
+/* 1104 恢复：偏科指数 K 列（紫底）。2026-12-25 起阈值 K<1.2 标蓝（低K：到店多录/交付转化差）；K>3 标红（高K：到店少录/潜客到店率异常低）。
    仅做标记，**不扣分、不影响名次**（用户 2026-11-04 裁定：扣分先不管）。 */
 #tbDeli td.d-bk, #tbDeli th.d-bk{background:#faf7ff}
 #tbDeli thead th.d-bk{background:#e9dffb}
@@ -706,7 +706,7 @@ tr.dl-tail td{box-shadow:inset 3px 0 0 #dc2626}
         <b>到店类型（4 类绝对值，可收起）</b>　取自明细 <b>J 列「到店类型」</b>，依次为邀约到店 / 自然到店 / 非邀约到店 / 非邀约试驾到店。<b class="dl-warn">各类型独立去重</b>——同一人在当月内既是邀约又是自然，两类各记 1 次，故<b>4 类之和 ≥ 到店总数</b>（非重复错误）。<br>
         <b>交付数</b>　取自订单表「新增交付」字段（10-04 起该字段才有），当月累计 = 区间末快照 − 区间初快照。<br>
         <b>排名</b>　潜客到店率、到店交付率各按<b>华南大区内</b>排名（1 = 最好，附「名次/总数」）。<b class="dl-warn">名次固定为全华南基准</b> —— 切任何筛选都不变。<b>不计得分</b>。<br>
-        <b>偏科指数 K</b>　K = 到店锁单率 ÷ 潜客到店率 = (当月净增锁单 ÷ 当月到店数) ÷ (当月到店数 ÷ 当月累计潜客)，取<b>当月累计值</b>（锁单与到店<b>同口径</b>，不是当日增量）。表内已把两个组成率<b>拆成独立列</b>：<b>到店锁单率</b>（= 分子项）与<b>潜客到店率</b>（= 分母项）；<b>鼠标悬停 K 值可看到完整计算公式与具体数值</b>。<b class="dl-muted">表中两处「潜客到店率」现已同口径同值</b>（都是当月累计口径）。<b>K &lt; 0.93 = 低K</b>（到店多录 / 交付转化差，标蓝）；<b>K &gt; 4.27 = 高K</b>（到店少录 / 潜客到店率异常低，标红）；0.93~4.27 为正常。<b class="dl-warn">仅标记，不扣分、不影响名次</b>——原规则「全国排名前后 10% 扣 10 分」需全国门店数据，暂未启用。<br>
+        <b>偏科指数 K</b>　K = 到店交付率 ÷ 潜客到店率 = (当月累计交付 ÷ 当月到店数) ÷ (当月到店数 ÷ 当月累计潜客)，取<b>当月累计值</b>（交付与到店<b>同口径</b>，不是当日增量）。<b class="dl-warn">2026-12-25 起分子由「锁单」改为「交付」、阈值改为 1.2~3（山哥口径修正）</b>。表内已把两个组成率<b>拆成独立列</b>：<b>到店交付率</b>（= 分子项）与<b>潜客到店率</b>（= 分母项）；<b>鼠标悬停 K 值可看到完整计算公式与具体数值</b>。<b>K &lt; 1.2 = 低K</b>（到店多录 / 交付转化差，标蓝）；<b>K &gt; 3 = 高K</b>（到店少录 / 潜客到店率异常低，标红）；1.2~3 为正常。<b class="dl-warn">仅标记，不扣分、不影响名次</b>——原规则「全国排名前后 10% 扣 10 分」需全国门店数据，暂未启用。<br>
         <b class="dl-warn">此口径仅用于本模块</b>——其余模块（渠道/趋势/门店明细等）到店数用源表「到店次数」，<b>两套口径不可混读或跨模块对比</b>。</div>
       <div class="tw"><table id="tbDeli"></table></div>
       </div>
@@ -2189,8 +2189,8 @@ const DELI_CFG = {
     cvThreshold: 0.20,
     tailPct: 0.10,
     deduct: 10,
-    lo: 0.93,              // 用户 2026-11-04 给定：K < 0.93 → 低K（到店多录 / 交付转化差）
-    hi: 4.27,              //                        K > 4.27 → 高K（到店少录 / 潜客到店率异常低）
+    lo: 1.2,               // 用户 2026-12-25 给定：K < 1.2 → 低K（到店多录 / 交付转化差）；11-04 的 0.93~4.27 为锁单口径，换交付口径后山哥重新给定
+    hi: 3,                 //                        K > 3 → 高K（到店少录 / 潜客到店率异常低）
   },
 };
 // 到店明细（零小跑）—— build_visit.py 产出、build_html.py 注入
@@ -2467,9 +2467,10 @@ function aggDeliStore(opt) {
   out.a = a; out.b = b;
   return out;
 }
-// 偏科指数 K = 到店锁单率 / 潜客到店率，序列取当月各数据日（仅作参考，不扣分）
+// 偏科指数 K = 到店交付率 / 潜客到店率，序列取当月各数据日（仅作参考，不扣分）
+// 2026-12-25 口径修正（山哥）：分子从「锁单」改为「交付」—— K = 到店交付率 ÷ 潜客到店率
 function kSeries(code, baseline) {
-  if (!LOCK || !LOCK.byDate) return null;
+  if (!DELI || !DELI.byDate) return null;
   const month = ST.d2.slice(0, 7);
   const days = (DATA.dates || []).filter(d => d.slice(0, 7) === month && d <= ST.d2);
   const si = DATA.stores.findIndex(s => s[0] === code);
@@ -2479,8 +2480,8 @@ function kSeries(code, baseline) {
   const seq = [];
   let lastLock = null, lastVisit = null, lastLead = null;
   for (const d of days) {
-    const bd = HSROWS(d), bloc = LOCK.byDate[d];
-    if (bd.length === 0 || !bloc) continue;
+    const bd = HSROWS(d), dloc = DELI.byDate[d];
+    if (bd.length === 0 || !dloc) continue;
     let lead = 0, visit = 0;
     for (const r of bd) {
       if (r[0] !== si) continue;
@@ -2493,12 +2494,13 @@ function kSeries(code, baseline) {
     //   现改为优先 VISIT（当月累计跨日去重人数），缺明细时才回落到当日。
     if (VISIT && VISIT[d] && VISIT[d][code] != null) visit = VISIT[d][code] || 0;
     else if (VISIT_DAY && VISIT_DAY[d] && VISIT_DAY[d][code] != null) visit = VISIT_DAY[d][code] || 0;
-    const lock = bloc[code] || 0;
+    // 2026-12-25 口径修正（山哥）：K 的分子 = 当月累计「新增交付」（DELI.byDate 与 LOCK 同为当月累计结构）
+    const lock = (dloc && dloc[code] != null) ? dloc[code] : 0;
     if (!(visit > 0) || !(lead > 0)) continue;
     const rateVisit = visit / lead;
     if (!(rateVisit > 0)) continue;
     seq.push((lock / visit) / rateVisit);          // K
-    // 记录最后一个有效日的三个量，供「到店锁单率 / 潜客到店率」两列与 K 的公式提示复用
+    // 记录最后一个有效日的三个量，供「到店交付率 / 潜客到店率」两列与 K 的公式提示复用（lastLock 变量名沿用，含义自 2026-12-25 起为当月累计交付）
     lastLock = lock; lastVisit = visit; lastLead = lead;
   }
   if (seq.length < 2) return { seq, mean: seq[0] || null, sd: null, cv: null, lastLock, lastVisit, lastLead };
@@ -2521,7 +2523,7 @@ function calcK(baseline) {
     }
     const k = kSeries(r[0], baseline);
     if (!k) continue;
-    // 整月零锁单的店：K 本身无意义（显示"—"），但它的**分母率**（潜客到店率）依然有效，
+    // 整月零交付的店：K 本身无意义（显示"—"），但它的**分母率**（潜客到店率）依然有效，
     //   仍要输出，否则右边那列会凭空缺值、与左边同名列对不上（2026-11-19）。
     if (k.mean == null) {
       out.set(i, { k: null, cv: null, lock: k.lastLock, visit: k.lastVisit, lead: k.lastLead });
@@ -2533,8 +2535,8 @@ function calcK(baseline) {
   return out;
 }
 // 1104（用户给定规则）：K 值偏科判定 —— 只看绝对区间，**不扣分、不影响名次**。
-//   K < 0.93 → 低K：到店多录 / 交付转化差
-//   K > 4.27 → 高K：到店少录 / 潜客到店率异常低
+//   K < 1.2 → 低K：到店多录 / 交付转化差（2026-12-25 山哥给定，原锁单口径 0.93~4.27 已弃用）
+//   K > 3 → 高K：到店少录 / 潜客到店率异常低
 //   区间内 = 正常。原规则还有「全国排名前后 10% 才触发扣分、扣 10 分」，
 //   全国门店数据未接入，用户 11-04 明确「先不管」，故 deduct 保持 enabled:false。
 const K_LO = DELI_CFG.K.lo, K_HI = DELI_CFG.K.hi;
@@ -2557,8 +2559,8 @@ function kFlag(v) {
 function kFormulaTip(lock, visit, lead, k) {
   if (lock == null || visit == null || lead == null || !(visit > 0) || !(lead > 0)) return '';
   const kLock = lock / visit, kRate = visit / lead, NL = '&#10;';
-  return 'K = 到店锁单率 ÷ 潜客到店率' + NL +
-         '到店锁单率 = 锁单 ' + fmt(lock) + ' ÷ 到店 ' + fmt(visit) + ' = ' + (kLock * 100).toFixed(2) + '%' + NL +
+  return 'K = 到店交付率 ÷ 潜客到店率' + NL +
+         '到店交付率 = 交付 ' + fmt(lock) + ' ÷ 到店 ' + fmt(visit) + ' = ' + (kLock * 100).toFixed(2) + '%' + NL +
          '潜客到店率 = 到店 ' + fmt(visit) + ' ÷ 潜客 ' + fmt(lead) + ' = ' + (kRate * 100).toFixed(2) + '%' + NL +
          'K = ' + (kLock * 100).toFixed(2) + '% ÷ ' + (kRate * 100).toFixed(2) + '% = ' + fmtK(k);
 }
@@ -2635,7 +2637,8 @@ function renderDeli() {
     const kk = kMap.get(r.si);
     r.k = kk ? kk.k : null; r.cv = kk ? kk.cv : null;
     // 2026-11-18 用户要求：K 值拆出两个组成率列 + 悬停显示公式
-    //   到店锁单率 = 当月净增锁单 ÷ 当月去重到店数（K 的分子项）
+    //   2026-12-25 口径修正（山哥）：K = 到店交付率 ÷ 潜客到店率（分子由「锁单」改为「交付」）
+    //   到店交付率 = 当月累计交付 ÷ 当月去重到店数（K 的分子项）
     //   潜客到店率 = 当月去重到店数 ÷ 当月累计潜客（K 的分母项）
     //   三者与 K 同口径：都取「当月累计、到结束日 ST.d2」，不受起始日影响。
     r.kLock = (kk && kk.lock != null && kk.visit > 0) ? kk.lock / kk.visit : null;
@@ -2695,7 +2698,7 @@ function renderDeli() {
     '</th>' +
     '<th class="grp d-deli" colspan="2">交付</th>' +
     '<th class="grp d-rank" colspan="1">排名（华南）</th>' +
-    '<th class="grp d-bk" colspan="3" title="K = 到店锁单率 ÷ 潜客到店率；0.93~4.27 视为正常，不扣分">偏科指数</th>' +
+    '<th class="grp d-bk" colspan="3" title="K = 到店交付率 ÷ 潜客到店率；1.2~3 视为正常，不扣分">偏科指数</th>' +
     '</tr><tr>' +
     '<th class="d-mgr" data-k="rm">零售经理<span class="ar" data-ar="rm"></span></th>' +
     '<th class="d-lead" data-k="newLead">当月累计潜客<span class="ar" data-ar="newLead"></span></th>' +
@@ -2708,9 +2711,9 @@ function renderDeli() {
     '<th class="d-rank" data-k="rkD">交付率名次<span class="ar" data-ar="rkD"></span></th>' +
     // 1104 恢复：偏科指数 K 列（用户给定 0.93~4.27 区间判定；仍不扣分、不影响名次）
     // 2026-11-18：K 拆成两个组成率列 + K 列悬停显示公式明细
-    '<th class="d-bk" data-k="kLock" title="到店锁单率 = 当月净增锁单 ÷ 当月去重到店数。K 值的分子项">到店锁单率<span class="ar" data-ar="kLock"></span></th>' +
+    '<th class="d-bk" data-k="kLock" title="到店交付率 = 当月累计交付 ÷ 当月去重到店数。K 值的分子项（2026-12-25 起分子由锁单改为交付）">到店交付率<span class="ar" data-ar="kLock"></span></th>' +
     '<th class="d-bk" data-k="kRate" title="潜客到店率 = 当月去重到店数 ÷ 当月累计潜客。K 值的分母项">潜客到店率<span class="ar" data-ar="kRate"></span></th>' +
-    '<th class="d-bk" data-k="k" title="K = 到店锁单率 ÷ 潜客到店率。低于 0.93 = 低K（到店多录/交付转化差）；高于 4.27 = 高K（到店少录/潜客到店率异常低）；区间内为正常。鼠标悬停可看计算公式与具体数值">偏科指数K<span class="ar" data-ar="k"></span></th>' +
+    '<th class="d-bk" data-k="k" title="K = 到店交付率 ÷ 潜客到店率。低于 1.2 = 低K（到店多录/交付转化差）；高于 3 = 高K（到店少录/潜客到店率异常低）；1.2~3 为正常。鼠标悬停可看计算公式与具体数值">偏科指数K<span class="ar" data-ar="k"></span></th>' +
     '</tr></thead><tbody>' + arr.map(r => {
       // 2026-10-18：4 类到店类型绝对值单元格
       const tyCells = VISIT_TYPES.map(t =>
@@ -2729,7 +2732,7 @@ function renderDeli() {
         '<td class="d-deli">' + (r.deli == null ? '<span class="dl-pending">无数据</span>' : fmt(r.deli)) + '</td>' +
         '<td class="d-deli">' + P2(r.rateDeli) + '</td>' +
         '<td class="d-rank">' + RK(r.rkD, r.rkDN) + '</td>' +
-        '<td class="d-bk">' + P1(r.kLock) + '</td>' +
+        '<td class="d-bk">' + P2(r.kLock) + '</td>' +
         '<td class="d-bk">' + P1(r.kRate) + '</td>' +
         '<td class="d-bk">' + kCell(r.k, r.kTip) + '</td>' +
         '</tr>';
@@ -2741,11 +2744,12 @@ function renderDeli() {
   const sTy = {};
   for (const t of VISIT_TYPES) sTy[t] = rows.reduce((s, r) => s + (r.ty ? (r.ty[t] || 0) : 0), 0);
   const sTyCells = VISIT_TYPES.map(t => '<td class="d-tyty">' + fmt(sTy[t]) + '</td>').join('');
-  // 合计 K：同样用全局分子/分母汇总（Σ锁单 × Σ潜客 ÷ Σ到店²），严禁各店 K 简单平均
-  // sLk 提到外层：合计的两个组成率（到店锁单率 / 潜客到店率）也要用它
+  // 合计 K：同样用全局分子/分母汇总（Σ交付 × Σ潜客 ÷ Σ到店²），严禁各店 K 简单平均
+  // 2026-12-25 口径修正（山哥）：分子由锁单改为交付；sLk 变量名沿用，含义为当月累计交付合计
+  // sLk 提到外层：合计的两个组成率（到店交付率 / 潜客到店率）也要用它
   let sK = null, sLk = 0, gotLk = false;
-  if (LOCK && LOCK.byDate && LOCK.byDate[ST.d2] && sL > 0 && sV > 0) {
-    const lm = LOCK.byDate[ST.d2];
+  if (DELI && DELI.byDate && DELI.byDate[ST.d2] && sL > 0 && sV > 0) {
+    const lm = DELI.byDate[ST.d2];
     for (const r of rows) {
       const c = (DATA.stores[r.si] || [])[0];
       if (c != null && lm[c] != null) { sLk += lm[c]; gotLk = true; }
