@@ -264,6 +264,10 @@ select.mini{border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-
 
 /* ---------- tables ---------- */
 table{width:100%;border-collapse:collapse;font-size:12.5px}
+/* 2026-12-25（山哥反馈「分组表头没冻结」根因修复）：Chromium 在 border-collapse:collapse 下
+   th 的 position:sticky 完全失效（10-06 筛选栏 sticky 不生效同根因）。专项表改 separate 后
+   sticky 恢复生效；边框以 td/th 自身的 border-bottom 为主，视觉不受影响。 */
+#tbDeli{border-collapse:separate;border-spacing:0}
 th{text-align:right;font-weight:600;color:var(--t3);font-size:11px;padding:8px 9px;border-bottom:1px solid var(--line);
   white-space:nowrap;background:#fafbfd;position:sticky;top:0;z-index:2}
 th:first-child,td:first-child{text-align:left}
@@ -282,6 +286,13 @@ tfoot td{font-weight:700;background:#fafbfd;border-top:2px solid var(--line);bor
 tfoot td{position:sticky;bottom:0;z-index:2;background:#f5f8fd}
 #tbDeli tfoot td{background:#eef4ff}
 .tw{max-height:430px;overflow:auto}
+/* 2026-12-25（山哥反馈「分组表头没冻结」）：实测 Chromium 不支持 display:table-cell 上的
+   position:sticky（div 探针生效、th 不生效，排除 collapse/fixed/容器因素），故专项表改用
+   「克隆表头 + transform 同步滚动」：renderDeli 里把整个表克隆进 .dl-hclone（只留 thead），
+   .tw 滚动时反向平移钉在可视区顶部。两表同为 table-layout:fixed，列宽天然一致。 */
+.dl-tw{position:relative}
+.dl-hclone{position:absolute;top:0;left:0;right:0;z-index:5;overflow:hidden;pointer-events:none}
+.dl-hclone table{margin:0}
 #tbRank th,#tbRank td{padding:8px 6px}
 #tbRank th:first-child,#tbRank td:first-child{padding-left:11px}
 #tbRank th:last-child,#tbRank td:last-child{padding-right:11px}
@@ -442,6 +453,9 @@ tr.mc-sel{box-shadow:inset 4px 0 0 var(--pri)}
 #tbDeli thead th.d-attr .ar{cursor:pointer}
 #tbDeli thead th.d-score{background:#d7f0df}
 #tbDeli th.grp{border-left:2px solid #dde3ec;text-align:center;letter-spacing:.5px}
+/* 2026-12-25（山哥反馈）：两行表头原本都 sticky top:0，纵向滚动时第二行细列名盖住第一行分组行。
+   修复：第一行分组行钉 top:0，第二行钉 top:var(--dlh1)（= 第一行实际高度，renderDeli 里 JS 测量写入） */
+#tbDeli thead tr:nth-child(2) th{top:var(--dlh1,44px)}
 #tbDeli td.grp{border-left:2px solid #dde3ec}
 tr.dl-total td{background:#eef4ff!important;font-weight:700;color:#16335f}
 /* 得分着色：满分档绿、达标、偏低橙、0 分红 */
@@ -2773,11 +2787,42 @@ function renderDeli() {
     '<td class="d-bk">' + kCell(sK) + '</td>' +
     '</tr></tfoot>';
   tb.innerHTML = h;
+  // 2026-12-25（山哥反馈「分组表头没冻结」）：两行表头都 sticky top:0 时，纵向滚动第二行会盖住第一行分组行。
+  //   CSS 已把第二行改为 top:var(--dlh1)；这里渲染后实测第一行高度写入变量，第二行钉在它下方，两行冻结不重叠。
+  requestAnimationFrame(function () {
+    const r1 = tb.querySelector('thead tr:first-child');
+    if (r1) tb.style.setProperty('--dlh1', Math.ceil(r1.getBoundingClientRect().height) + 'px');
+  });
   // 2026-10-18（用户要求「到店类型默认展开」）：**默认展开4 列**。
   //   注意 tb.innerHTML = h 会重置表格内容，但**不会清掉 tb 上的 class**，
   //   所以这里只需在每次渲染后保证 class 与按钮文案处于「展开」态即可。
   //   收/展靠 class 切换（CSS display），无需重绘表格，tfoot 冻结不受影响。
   tb.classList.add('show-ty');
+  // 2026-12-25（山哥反馈「分组表头没冻结」）：Chromium 不支持 table-cell 上的 sticky，
+  //   改「克隆表头」：克隆整表只留 thead，absolute 覆盖在原表上方，.tw 滚动时 transform
+  //   反向平移钉在可视区顶部。克隆表与原表同 id 同 table-layout:fixed → 列宽天然一致；
+  //   pointer-events:none 让排序点击穿透到原 thead。原 sticky CSS 留着不碍事。
+  (function () {
+    const tw = tb.parentElement;
+    if (!tw) return;
+    tw.classList.add('dl-tw');
+    let clone = tw.querySelector('.dl-hclone');
+    if (!clone) {
+      clone = document.createElement('div');
+      clone.className = 'dl-hclone';
+      tw.appendChild(clone);
+      tw.addEventListener('scroll', function () {
+        const c = tw.querySelector('.dl-hclone');
+        if (c) c.style.transform = 'translate(' + tw.scrollLeft + 'px,' + tw.scrollTop + 'px)';
+      });
+    }
+    const ctab = tb.cloneNode(true);
+    const ctb = ctab.querySelector('tbody'); if (ctb) ctb.remove();
+    const cft = ctab.querySelector('tfoot'); if (cft) cft.remove();
+    clone.innerHTML = '';
+    clone.appendChild(ctab);
+    clone.style.transform = 'translate(' + tw.scrollLeft + 'px,' + tw.scrollTop + 'px)';
+  })();
   const tyBtn = $('#btnTyToggle');
   if (tyBtn) {
     tyBtn.classList.add('act');
