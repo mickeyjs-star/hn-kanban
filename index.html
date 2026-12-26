@@ -3871,8 +3871,9 @@ function closeNat() {
   document.body.style.overflow = '';
 }
 /* 「自然到店专项」按钮 → 跳转外链（2026-09-28 用户指定，替代原内嵌面板）
-   原内嵌面板代码保留未删，如需恢复把下面这行换回 `$('#btnNature').onclick = openNat;` 即可 */
-const NATURE_URL = 'https://www.workbuddy.link/p/B2Ozv1k6lXaHbHmMnxMaAc?source=2';
+   原内嵌面板代码保留未删，如需恢复把下面这行换回 `$('#btnNature').onclick = openNat;` 即可
+   2026-12-26 山哥：链接更换为新的自然到店专项页 */
+const NATURE_URL = 'https://workbuddy.link/p/7lGebrc9OsZO8or2wXyn0t?source=2';
 $('#btnNature').onclick = function () { window.open(NATURE_URL, '_blank', 'noopener'); };
 $('#btnCN').onclick = function btnCNToggle() {
   const box = $('#cnBox');
